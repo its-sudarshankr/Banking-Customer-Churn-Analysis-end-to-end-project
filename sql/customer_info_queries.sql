@@ -33,11 +33,40 @@ SELECT *
 FROM customer_info
 WHERE surname IS NULL
 OR age IS NULL ;
-# 03 rows found with NULL values in AGE, SURNAME columns
-# also their ESTIMATEDSALARY column is suspicious
-# leaving NULL values as they are -- as SURNAME is not a problem at all --
-# AGE may be problem -- but we have other useful information like CREDIT SCORE, TENURE, GEOGRAPHY, GENDER
+-- 03 rows found with NULL values in AGE, SURNAME columns
+-- also their ESTIMATEDSALARY column is suspicious
+-- Leaving NULL in 'surname' as it is because other fields are available for analysis
 
+-- Imputing NULL values in AGE column with their respective country's median values
+WITH ranked AS(
+	SELECT
+		geography,
+        age,
+        ROW_NUMBER() OVER(PARTITION BY geography
+        ORDER BY age) AS rn,
+        COUNT(age) OVER(PARTITION BY geography) AS   -- as null value is present in AGE column
+        geo_count
+	FROM customer_info_cleaned
+),
+medians AS (
+	SELECT
+		geography,
+		ROUND(AVG(age)) AS median_age
+	FROM ranked
+	WHERE rn BETWEEN
+	geo_count/2 AND geo_count/2 + 1
+	GROUP BY geography 
+)              
+UPDATE customer_info_cleaned c
+JOIN medians m
+ON c.geography = m.geography
+SET c.age = m.median_age
+WHERE c.age IS NULL ; 
+
+# checking for NULL in AGE columns
+SELECT COUNT(*) - COUNT(age) AS null_count
+FROM customer_info_cleaned ;           
+# Output : 0
 
 # checking for negative numbers in estimatedsalary column
 SELECT *
@@ -74,7 +103,7 @@ UPDATE customer_info
 SET surname = TRIM(surname) 
 WHERE surname <> TRIM(surname) ;
 
-# checking for exact duplicate records
+-- checking for exact duplicate records
 WITH ranked AS(
 	SELECT *,
            ROW_NUMBER() OVER(PARTITION BY customerid, surname, age, creditscore 
